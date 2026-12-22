@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Simple Pendulum</title>
+<style>
+  :root {
+    --bg:      #ffffff;
+    --panel:   #fafafa;
+    --border:  #e2e2e2;
+    --text:    #1a1a1a;
+    --muted:   #767676;
+    --accent:  #1a1a1a;
+    --radius:  6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ─── Header ─────────────────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .logo {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  header .sub {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* ─── Layout ─────────────────────────────────────────────────────────────── */
+  .workspace {
+    display: grid;
+    grid-template-columns: 250px 1fr 210px;
+    gap: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ─── Panels ─────────────────────────────────────────────────────────────── */
+  .panel {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+
+  .panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ─── Canvas Stage ────────────────────────────────────────────────────────── */
+  .stage {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    position: relative;
+  }
+  #pendulumCanvas { display: block; max-width: 100%; }
+  #energyCanvas {
+    display: block;
+    width: 100%;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  /* ─── Controls ────────────────────────────────────────────────────────────── */
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex: 1;
+  }
+  button:hover { background: #f0f0f0; }
+  button.active, button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button.danger { border-color: #c0392b; color: #c0392b; }
+  button.danger:hover { background: #c0392b; color: #fff; }
+
+  /* ─── Sliders ─────────────────────────────────────────────────────────────── */
+  .param-block { display: flex; flex-direction: column; gap: 6px; }
+  .param-label { display: flex; justify-content: space-between; align-items: baseline; }
+  .param-label span:first-child { color: var(--muted); }
+  .param-label .val { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  input[type=number], input[type=text] {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 12px;
+    padding: 5px 8px;
+    width: 100%;
+  }
+  input[type=number]:focus, input[type=text]:focus { outline: none; border-color: var(--accent); }
+
+  label.toggle-wrap { display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 8px; }
+  label.toggle-wrap span { color: var(--muted); font-size: 12px; }
+
+  .toggle { position: relative; width: 34px; height: 18px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 18px; transition: background 0.2s; }
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 12px; height: 12px;
+    left: 3px; top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .toggle input:checked + .toggle-slider { background: var(--accent); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+  /* ─── Readout metrics ─────────────────────────────────────────────────────── */
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .metric { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 9px; }
+  .metric .m-label { color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+  .metric .m-val { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  .separator { height: 1px; background: var(--border); margin: 2px 0; }
+  .speed-row { display: flex; gap: 6px; }
+  .speed-row button { flex: 1; }
+
+  /* ─── Legend ──────────────────────────────────────────────────────────────── */
+  .legend { display: flex; flex-direction: column; gap: 5px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ─── Oscillation counter ─────────────────────────────────────────────────── */
+  .osc-row { display: flex; gap: 6px; align-items: center; }
+  .osc-row input { flex: 1; }
+  .osc-counter { font-size: 22px; font-weight: 600; text-align: center; padding: 2px 0; }
+  .osc-label { font-size: 10px; color: var(--muted); text-align: center; }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+<link rel="stylesheet" href="/static/main/css/physim.css">
+<link rel="stylesheet" href="/static/main/css/physim.css"><style>
+:root{--bg:#f6fbff!important;--panel:#fff!important;--border:#d7e8f5!important;--text:#163047!important;--muted:#668198!important;--accent:#55b9ea!important;--accent-soft:#dff4ff!important}
+html,body{background:#f6fbff!important;color:#163047!important} body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+header{background:#fff!important;border-bottom:1px solid #d7e8f5!important;color:#163047!important;box-shadow:0 2px 10px rgba(49,112,151,.05)}header .logo,header a{color:#19415e!important}header .sub{color:#668198!important}.workspace{background:#f8fcff!important}.panel{background:#fff!important;border-color:#d7e8f5!important;box-shadow:0 4px 15px rgba(49,112,151,.05)}.panel-title{color:#4e7188!important;border-color:#d7e8f5!important}.stage{background:#f8fcff!important;border-color:#d7e8f5!important}button,input,select{color:#163047!important;background:#fff!important;border-color:#d7e8f5!important}button:hover{border-color:#9bd5ef!important;background:#f4fbff!important}button.primary,.btn.primary{background:#55b9ea!important;color:#fff!important;border-color:#55b9ea!important}input[type=range]{accent-color:#55b9ea!important}.metric{background:#fff!important;border-color:#d7e8f5!important;box-shadow:none!important}.val{color:#1976a4!important}.toggle-slider{background:#d7e8f5!important}.toggle input:checked+.toggle-slider{background:#55b9ea!important}.separator{background:#d7e8f5!important}.hint,.param-label,.m-label{color:#668198!important}.m-val{color:#1f6688!important}.hero-formula,.formula{background:#eff9ff!important;border-color:#d7e8f5!important;color:#267ba3!important}.app-nav a.active{background:#dff4ff!important;color:#1a6d94!important}
+</style></head>
+<body>
+
+<header>
+  <span class="logo">PhySim</span>
+  <span class="sub">Simple Pendulum</span>
+  <nav class="app-nav">
+    <a href="/">Home</a>
+    <a href="/simulations/">Simulations</a>
+  </nav>
+</header>
+
+<div class="workspace">
+
+  <div class="panel" id="leftPanel">
+    <div class="panel-title">Parameters</div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Mass (m)</span>
+        <span class="val" id="massVal">1.00 kg</span>
+      </div>
+      <input type="range" id="massSlider" min="0.1" max="5" step="0.1" value="1.0" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Length (L)</span>
+        <span class="val" id="lengthVal">1.50 m</span>
+      </div>
+      <input type="range" id="lengthSlider" min="0.2" max="4" step="0.1" value="1.5" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Initial angle (θ₀)</span>
+        <span class="val" id="angleVal">30.0°</span>
+      </div>
+      <input type="range" id="angleSlider" min="1" max="175" step="0.5" value="30" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Gravity (g)</span>
+        <span class="val" id="gravityVal">9.81 m/s²</span>
+      </div>
+      <input type="range" id="gravitySlider" min="0.5" max="25" step="0.1" value="9.81" />
+    </div>
+
+    <div class="separator"></div>
+
+    <label class="toggle-wrap">
+      <span>Damping (b)</span>
+      <label class="toggle">
+        <input type="checkbox" id="dampingToggle" />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+    <div class="param-block" id="dampingBlock" style="opacity:0.4;pointer-events:none;">
+      <div class="param-label">
+        <span>Damping factor</span>
+        <span class="val" id="dampingVal">0.20</span>
+      </div>
+      <input type="range" id="dampingSlider" min="0.01" max="2" step="0.01" value="0.2" />
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="param-block">
+      <div class="param-label"><span>Oscillation target</span></div>
+      <div class="osc-row">
+        <input type="number" id="oscTarget" min="1" placeholder="blank = continuous" />
+      </div>
+    </div>
+
+    <div class="osc-counter" id="oscCounter">0</div>
+    <div class="osc-label">oscillations completed</div>
+
+    <div class="separator"></div>
+
+    <label class="toggle-wrap">
+      <span>Show force vectors</span>
+      <label class="toggle">
+        <input type="checkbox" id="vectorToggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+
+    <label class="toggle-wrap">
+      <span>Show trail</span>
+      <label class="toggle">
+        <input type="checkbox" id="trailToggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+
+    <div class="separator"></div>
+    <div class="legend">
+      <div class="panel-title">Legend</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a5a8c"></div>Tension (along rod)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b5523a"></div>Gravity (downward)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b8860b"></div>Net / tangential force</div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="pendulumCanvas"></canvas>
+    <canvas id="energyCanvas" height="150"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Controls</div>
+
+    <div class="btn-row">
+      <button id="btnStart" class="primary">Start</button>
+      <button id="btnPause">Pause</button>
+    </div>
+    <button id="btnReset" class="danger">Reset</button>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Time scale</div>
+    <div class="speed-row">
+      <button id="btnNormal" class="active">1× normal</button>
+      <button id="btnSlow">¼× slow</button>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Physics readout</div>
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="m-label">Period T</div>
+        <div class="m-val" id="mPeriod">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Angle θ</div>
+        <div class="m-val" id="mAngle">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">ω (ang. vel.)</div>
+        <div class="m-val" id="mOmega">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">α (ang. acc.)</div>
+        <div class="m-val" id="mAlpha">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Tension T</div>
+        <div class="m-val" id="mTension">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Grav. comp.</div>
+        <div class="m-val" id="mGrav">—</div>
+      </div>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Energy (joules)</div>
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="m-label">Kinetic KE</div>
+        <div class="m-val" id="mKE">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Potential PE</div>
+        <div class="m-val" id="mPE">—</div>
+      </div>
+      <div class="metric" style="grid-column:1/-1;">
+        <div class="m-label">Total mechanical energy E</div>
+        <div class="m-val" id="mTE">—</div>
+      </div>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="legend">
+      <div class="panel-title">Energy chart</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b5523a"></div>Kinetic (KE)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a5a8c"></div>Potential (PE)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b8860b"></div>Total (E)</div>
+    </div>
+  </div>
+
+</div><script>
+"use strict";
+/* ═══════════════════════════════════════════════════════════════════════════
+   Simple Pendulum Simulation
+   Three modules: CoreEngine (physics), UIModule (controls), RenderModule (canvas)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const CoreEngine = (() => {
+  const state = {
+    theta:  0,
+    omega:  0,
+    m:      1.0,
+    L:      1.5,
+    g:      9.81,
+    b:      0,
+    theta0: 0,
+    time:   0,
+    oscillations: 0,
+    lastSign: 0,
+    running: false,
+    timeScale: 1.0,
+  };
+
+  function derivatives(theta, omega, params) {
+    const { g, L, b, m } = params;
+    const alpha = -(g / L) * Math.sin(theta) - (b / m) * omega;
+    return { dTheta: omega, dOmega: alpha };
+  }
+
+  function rk4Step(theta, omega, dt, params) {
+    const k1 = derivatives(theta,                  omega,                  params);
+    const k2 = derivatives(theta + 0.5*dt*k1.dTheta, omega + 0.5*dt*k1.dOmega, params);
+    const k3 = derivatives(theta + 0.5*dt*k2.dTheta, omega + 0.5*dt*k2.dOmega, params);
+    const k4 = derivatives(theta +    dt*k3.dTheta, omega +    dt*k3.dOmega, params);
+
+    const newTheta = theta + (dt/6)*(k1.dTheta + 2*k2.dTheta + 2*k3.dTheta + k4.dTheta);
+    const newOmega = omega + (dt/6)*(k1.dOmega + 2*k2.dOmega + 2*k3.dOmega + k4.dOmega);
+    return { theta: newTheta, omega: newOmega };
+  }
+
+  function metrics() {
+    const { theta, omega, m, g, L } = state;
+    const alpha = -(g / L) * Math.sin(theta) - (state.b / m) * omega;
+    const tension     = m * (g * Math.cos(theta) + L * omega * omega);
+    const gravTangent = m * g * Math.sin(theta);
+
+    const h  = L * (1 - Math.cos(theta));
+    const KE = 0.5 * m * (L * omega) ** 2;
+    const PE = m * g * h;
+    const TE = KE + PE;
+
+    const T0 = 2 * Math.PI * Math.sqrt(L / g) * (1 + (1/4)*Math.sin(state.theta0/2)**2);
+
+    return { alpha, tension, gravTangent, KE, PE, TE, period: T0 };
+  }
+
+  function advance(dt) {
+    if (!state.running) return;
+    const scaledDt = dt * state.timeScale;
+    const SUB = Math.ceil(scaledDt / 0.008);
+    const subDt = scaledDt / SUB;
+    for (let i = 0; i < SUB; i++) {
+      const result = rk4Step(state.theta, state.omega, subDt, state);
+      state.theta = result.theta;
+      state.omega = result.omega;
+    }
+    state.time += scaledDt;
+
+    const sign = Math.sign(state.theta);
+    if (state.lastSign !== 0 && sign !== 0 && sign !== state.lastSign) {
+      if (sign > 0) state.oscillations++;
+    }
+    if (sign !== 0) state.lastSign = sign;
+  }
+
+  function reset() {
+    state.theta  = state.theta0;
+    state.omega  = 0;
+    state.time   = 0;
+    state.oscillations = 0;
+    state.lastSign = Math.sign(state.theta0) || 1;
+    state.running = false;
+  }
+
+  return { state, advance, reset, metrics };
+})();
+
+const AnimLoop = (() => {
+  let rafId  = null;
+  let lastTs = null;
+  let onTick = null;
+
+  function start(callback) {
+    onTick = callback;
+    lastTs = null;
+    if (!rafId) _loop();
+  }
+  function stop() {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    lastTs = null;
+  }
+  function _loop(ts = 0) {
+    rafId = requestAnimationFrame(_loop);
+    const dt = lastTs === null ? 0 : Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+    if (onTick) onTick(dt);
+  }
+  return { start, stop };
+})();
+
+const RenderModule = (() => {
+  const pCanvas = document.getElementById('pendulumCanvas');
+  const eCanvas = document.getElementById('energyCanvas');
+  const pCtx    = pCanvas.getContext('2d');
+  const eCtx    = eCanvas.getContext('2d');
+
+  const INK        = '#1a1a1a';
+  const MUTED       = '#767676';
+  const BLUE        = '#4a5a8c';
+  const RED         = '#b5523a';
+  const GOLD        = '#b8860b';
+
+  const TRAIL_MAX = 90;
+  const trail = [];
+
+  const E_HIST = 300;
+  const keHist = [], peHist = [], teHist = [], timeHist = [];
+
+  function resizePendulumCanvas() {
+    const stage   = document.getElementById('stage');
+    const eHeight = 150;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight - eHeight - 1;
+    pCanvas.width  = w;
+    pCanvas.height = Math.max(h, 200);
+    eCanvas.width  = w;
+  }
+
+  function clearCanvas(ctx) { ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+
+  function drawArrow(ctx, x0, y0, dx, dy, color, label) {
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ux = dx / len, uy = dy / len;
+    const headLen = 9;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle   = color;
+    ctx.lineWidth   = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 + dx, y0 + dy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x0+dx, y0+dy);
+    ctx.lineTo(x0+dx - headLen*(ux - 0.4*uy), y0+dy - headLen*(uy + 0.4*ux));
+    ctx.lineTo(x0+dx - headLen*(ux + 0.4*uy), y0+dy - headLen*(uy - 0.4*ux));
+    ctx.closePath();
+    ctx.fill();
+    if (label) {
+      ctx.font = '11px -apple-system, sans-serif';
+      ctx.fillStyle = color;
+      ctx.fillText(label, x0+dx + 4*ux + 6, y0+dy + 4*uy + 4);
+    }
+    ctx.restore();
+  }
+
+  function renderPendulum(state, metrics, showVectors, showTrail) {
+    const w = pCanvas.width, h = pCanvas.height;
+    clearCanvas(pCtx);
+
+    const px = w / 2, py = 50;
+    const pxPerM = Math.min((h - 100) / state.L, (w * 0.35) / state.L, 150);
+    const rodLen = state.L * pxPerM;
+
+    const bx = px + rodLen * Math.sin(state.theta);
+    const by = py + rodLen * Math.cos(state.theta);
+
+    trail.push({ x: bx, y: by });
+    if (trail.length > TRAIL_MAX) trail.shift();
+
+    if (showTrail && trail.length > 1) {
+      pCtx.save();
+      for (let i = 1; i < trail.length; i++) {
+        const t = i / trail.length;
+        pCtx.strokeStyle = `rgba(26,26,26,${t * 0.15})`;
+        pCtx.lineWidth = 1.5;
+        pCtx.beginPath();
+        pCtx.moveTo(trail[i-1].x, trail[i-1].y);
+        pCtx.lineTo(trail[i].x, trail[i].y);
+        pCtx.stroke();
+      }
+      pCtx.restore();
+    }
+
+    // Rod
+    pCtx.save();
+    pCtx.strokeStyle = '#b0b0b0';
+    pCtx.lineWidth = 2;
+    pCtx.beginPath();
+    pCtx.moveTo(px, py);
+    pCtx.lineTo(bx, by);
+    pCtx.stroke();
+    pCtx.restore();
+
+    // Pivot
+    pCtx.save();
+    pCtx.fillStyle = INK;
+    pCtx.beginPath();
+    pCtx.arc(px, py, 4, 0, Math.PI*2);
+    pCtx.fill();
+    pCtx.restore();
+
+    // Bob
+    const bobR = 8 + 4 * Math.log1p(state.m);
+    pCtx.save();
+    pCtx.fillStyle = INK;
+    pCtx.beginPath();
+    pCtx.arc(bx, by, bobR, 0, Math.PI*2);
+    pCtx.fill();
+    pCtx.restore();
+
+    // Force vectors
+    if (showVectors) {
+      const SCALE = 0.7 * pxPerM / 9.81;
+
+      const Fg   = state.m * state.g;
+      const fgPx = Fg * SCALE * 2.2;
+      drawArrow(pCtx, bx, by, 0, fgPx, RED, 'mg');
+
+      const tx = px - bx, ty = py - by;
+      const tLen = Math.hypot(tx, ty);
+      const tPx  = metrics.tension * SCALE * 1.8;
+      drawArrow(pCtx, bx, by, (tx/tLen)*tPx, (ty/tLen)*tPx, BLUE, 'T');
+
+      const perpX = -Math.cos(state.theta);
+      const perpY =  Math.sin(state.theta);
+      const netF  = state.m * Math.abs(metrics.alpha) * state.L;
+      const netPx = netF * SCALE * 2.5 * Math.sign(-metrics.alpha);
+      drawArrow(pCtx, bx, by, perpX*netPx, perpY*netPx, GOLD, 'Fnet');
+    }
+
+    // Angle label
+    if (Math.abs(state.theta) > 0.02) {
+      pCtx.save();
+      pCtx.fillStyle = MUTED;
+      pCtx.font = '11px -apple-system, sans-serif';
+      const midA = Math.PI/2 - state.theta/2;
+      pCtx.fillText((state.theta * 180/Math.PI).toFixed(1)+'°', px + 34*Math.cos(midA)-10, py - 34*Math.sin(midA)+4);
+      pCtx.restore();
+    }
+  }
+
+  function renderEnergy(metrics, currentTime) {
+    const w = eCanvas.width, h = eCanvas.height;
+
+    keHist.push(metrics.KE);
+    peHist.push(metrics.PE);
+    teHist.push(metrics.TE);
+    timeHist.push(currentTime);
+    if (keHist.length > E_HIST) { keHist.shift(); peHist.shift(); teHist.shift(); timeHist.shift(); }
+
+    clearCanvas(eCtx);
+    eCtx.fillStyle = '#ffffff';
+    eCtx.fillRect(0, 0, w, h);
+
+    eCtx.fillStyle = MUTED;
+    eCtx.font = '10px -apple-system, sans-serif';
+    eCtx.textAlign = 'left';
+    eCtx.fillText('ENERGY (J)', 8, 13);
+
+    const maxE = Math.max(...teHist, 0.001) * 1.15;
+    const PAD  = { t: 18, b: 22, l: 38, r: 10 };
+    const cw   = w - PAD.l - PAD.r;
+    const ch   = h - PAD.t - PAD.b;
+    const axisY = PAD.t + ch;
+
+    function drawChartLine(hist, color) {
+      if (hist.length < 2) return;
+      eCtx.save();
+      eCtx.strokeStyle = color;
+      eCtx.lineWidth = 1.5;
+      eCtx.beginPath();
+      for (let i = 0; i < hist.length; i++) {
+        const x = PAD.l + (i / (E_HIST-1)) * cw;
+        const y = PAD.t + ch - (hist[i] / maxE) * ch;
+        i === 0 ? eCtx.moveTo(x, y) : eCtx.lineTo(x, y);
+      }
+      eCtx.stroke();
+      eCtx.restore();
+    }
+
+    drawChartLine(teHist, GOLD);
+    drawChartLine(peHist, BLUE);
+    drawChartLine(keHist, RED);
+
+    eCtx.save();
+    eCtx.fillStyle = MUTED;
+    eCtx.font = '9px -apple-system, sans-serif';
+    eCtx.textAlign = 'right';
+    for (let i = 0; i <= 4; i++) {
+      const val = (maxE / 4) * i;
+      const y   = PAD.t + ch - (val / maxE) * ch;
+      eCtx.fillText(val.toFixed(2), PAD.l - 4, y + 3);
+      eCtx.strokeStyle = '#f0f0f0';
+      eCtx.lineWidth = 1;
+      eCtx.beginPath();
+      eCtx.moveTo(PAD.l, y); eCtx.lineTo(PAD.l + cw, y);
+      eCtx.stroke();
+    }
+    eCtx.restore();
+
+    // ── x-axis: time, in seconds ──────────────────────────────────────── //
+    eCtx.save();
+    eCtx.strokeStyle = MUTED;
+    eCtx.lineWidth = 1;
+    eCtx.beginPath();
+    eCtx.moveTo(PAD.l, axisY);
+    eCtx.lineTo(PAD.l + cw, axisY);
+    eCtx.stroke();
+
+    if (timeHist.length > 1) {
+      const tStart = timeHist[0];
+      const tEnd   = timeHist[timeHist.length - 1];
+      const TICKS  = 5;
+      eCtx.fillStyle = MUTED;
+      eCtx.font = '9px -apple-system, sans-serif';
+      eCtx.textAlign = 'center';
+      for (let i = 0; i <= TICKS; i++) {
+        const frac = i / TICKS;
+        const x = PAD.l + frac * cw;
+        const tVal = tStart + frac * (tEnd - tStart);
+        eCtx.beginPath();
+        eCtx.moveTo(x, axisY);
+        eCtx.lineTo(x, axisY + 4);
+        eCtx.stroke();
+        eCtx.fillText(tVal.toFixed(1), x, axisY + 15);
+      }
+    }
+    eCtx.textAlign = 'right';
+    eCtx.fillText('Time (s)', PAD.l + cw, axisY + 15);
+    eCtx.restore();
+  }
+
+  function clearTrail() { trail.length = 0; }
+  function clearEnergyHistory() { keHist.length = 0; peHist.length = 0; teHist.length = 0; timeHist.length = 0; }
+
+  return { renderPendulum, renderEnergy, resizePendulumCanvas, clearTrail, clearEnergyHistory };
+})();
+
+const UIModule = (() => {
+  const { state, reset, metrics } = CoreEngine;
+
+  function bindSlider(sliderId, displayId, stateKey, format, onChangeExtra) {
+    const slider  = document.getElementById(sliderId);
+    const display = document.getElementById(displayId);
+    function update() {
+      const v = parseFloat(slider.value);
+      state[stateKey] = v;
+      display.textContent = format(v);
+      if (onChangeExtra) onChangeExtra(v);
+    }
+    slider.addEventListener('input', () => { update(); refreshAfterInteraction(); });
+    update();
+  }
+
+  function refreshAfterInteraction() {
+    const wasRunning = state.running;
+    state.running = false;
+    RenderModule.clearTrail();
+    const m = metrics();
+    RenderModule.renderPendulum(state, m, showVectors, showTrail);
+    updateReadouts(m);
+    if (wasRunning) state.running = true;
+  }
+
+  let showVectors = true;
+  let showTrail   = true;
+
+  function setupControls() {
+    bindSlider('massSlider',    'massVal',    'm',      v => `${v.toFixed(2)} kg`);
+    bindSlider('lengthSlider',  'lengthVal',  'L',      v => `${v.toFixed(2)} m`, v => {
+      state.theta = state.theta0; state.omega = 0;
+      RenderModule.clearTrail(); RenderModule.clearEnergyHistory();
+    });
+    bindSlider('gravitySlider', 'gravityVal', 'g',      v => `${v.toFixed(2)} m/s²`);
+
+    document.getElementById('angleSlider').addEventListener('input', function() {
+      const deg = parseFloat(this.value);
+      state.theta0 = deg * Math.PI / 180;
+      state.theta  = state.theta0;
+      state.omega  = 0;
+      document.getElementById('angleVal').textContent = `${deg.toFixed(1)}°`;
+      RenderModule.clearTrail();
+      RenderModule.clearEnergyHistory();
+      refreshAfterInteraction();
+    });
+
+    bindSlider('dampingSlider', 'dampingVal', 'b', v => v.toFixed(2));
+    // bindSlider's initial update() unconditionally applies the slider value to
+    // state.b — force it back to 0 unless the toggle is actually checked, so
+    // damping is truly off by default.
+    state.b = document.getElementById('dampingToggle').checked
+      ? parseFloat(document.getElementById('dampingSlider').value)
+      : 0;
+
+    document.getElementById('dampingToggle').addEventListener('change', function() {
+      const block = document.getElementById('dampingBlock');
+      if (this.checked) {
+        block.style.opacity = '1';
+        block.style.pointerEvents = 'auto';
+        state.b = parseFloat(document.getElementById('dampingSlider').value);
+      } else {
+        block.style.opacity = '0.4';
+        block.style.pointerEvents = 'none';
+        state.b = 0;
+      }
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('vectorToggle').addEventListener('change', function() {
+      showVectors = this.checked;
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('trailToggle').addEventListener('change', function() {
+      showTrail = this.checked;
+      if (!showTrail) RenderModule.clearTrail();
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('btnStart').addEventListener('click', () => {
+      state.running = true;
+      document.getElementById('btnStart').classList.add('active');
+      document.getElementById('btnPause').classList.remove('active');
+    });
+
+    document.getElementById('btnPause').addEventListener('click', () => {
+      state.running = false;
+      document.getElementById('btnPause').classList.add('active');
+      document.getElementById('btnStart').classList.remove('active');
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+      reset();
+      RenderModule.clearTrail();
+      RenderModule.clearEnergyHistory();
+      document.getElementById('btnStart').classList.remove('active');
+      document.getElementById('btnPause').classList.remove('active');
+      document.getElementById('oscCounter').textContent = '0';
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('btnNormal').addEventListener('click', () => {
+      state.timeScale = 1.0;
+      document.getElementById('btnNormal').classList.add('active');
+      document.getElementById('btnSlow').classList.remove('active');
+    });
+
+    document.getElementById('btnSlow').addEventListener('click', () => {
+      state.timeScale = 0.25;
+      document.getElementById('btnSlow').classList.add('active');
+      document.getElementById('btnNormal').classList.remove('active');
+    });
+
+    const ro = new ResizeObserver(() => {
+      RenderModule.resizePendulumCanvas();
+      refreshAfterInteraction();
+    });
+    ro.observe(document.getElementById('stage'));
+
+    state.theta0 = parseFloat(document.getElementById('angleSlider').value) * Math.PI / 180;
+    state.theta  = state.theta0;
+    state.lastSign = Math.sign(state.theta0) || 1;
+    RenderModule.resizePendulumCanvas();
+  }
+
+  function updateReadouts(m) {
+    const S = state;
+    const fmt2 = v => v.toFixed(2);
+    const fmt3 = v => v.toFixed(3);
+
+    document.getElementById('mPeriod').textContent  = `${fmt3(m.period)} s`;
+    document.getElementById('mAngle').textContent   = `${(S.theta * 180/Math.PI).toFixed(2)}°`;
+    document.getElementById('mOmega').textContent   = `${fmt3(S.omega)} r/s`;
+    document.getElementById('mAlpha').textContent   = `${fmt3(m.alpha)} r/s²`;
+    document.getElementById('mTension').textContent = `${fmt2(m.tension)} N`;
+    document.getElementById('mGrav').textContent    = `${fmt2(m.gravTangent)} N`;
+    document.getElementById('mKE').textContent      = `${fmt3(m.KE)} J`;
+    document.getElementById('mPE').textContent      = `${fmt3(m.PE)} J`;
+    document.getElementById('mTE').textContent      = `${fmt3(m.TE)} J`;
+
+    document.getElementById('oscCounter').textContent = S.oscillations;
+
+    const target = parseInt(document.getElementById('oscTarget').value);
+    if (!isNaN(target) && S.oscillations >= target && S.running) {
+      S.running = false;
+      document.getElementById('btnStart').classList.remove('active');
+    }
+  }
+
+  return { setupControls, updateReadouts, refreshAfterInteraction,
+           getShowVectors: () => showVectors, getShowTrail: () => showTrail };
+})();
+
+(function main() {
+  UIModule.setupControls();
+
+  function tick(dt) {
+    CoreEngine.advance(dt);
+    const m = CoreEngine.metrics();
+    RenderModule.renderPendulum(
+      CoreEngine.state, m,
+      UIModule.getShowVectors(),
+      UIModule.getShowTrail()
+    );
+    if (CoreEngine.state.running) {
+      RenderModule.renderEnergy(m, CoreEngine.state.time);
+    }
+    UIModule.updateReadouts(m);
+  }
+
+  AnimLoop.start(tick);
+  UIModule.refreshAfterInteraction();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+<div class="sim-brand">PHYSIM LAB<small>Interactive physics laboratory</small></div><nav>{% for s in simulations %}<a class="sim-link {% if request.path|slice:'1:-1' == s.url %}active{% endif %}" href="{% url s.url %}">{{ s.number }} · {{ s.name }}</a>{% endfor %}</nav>

@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vertical Circular Motion</title>
+<style>
+  :root {
+    --bg:      #ffffff;
+    --panel:   #fafafa;
+    --border:  #e2e2e2;
+    --text:    #1a1a1a;
+    --muted:   #767676;
+    --accent:  #1a1a1a;
+    --radius:  6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ─── Header ─────────────────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .logo { font-size: 15px; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+
+  /* ─── Layout ─────────────────────────────────────────────────────────────── */
+  .workspace {
+    display: grid;
+    grid-template-columns: 250px 1fr 220px;
+    gap: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ─── Panels ─────────────────────────────────────────────────────────────── */
+  .panel {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+
+  .panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ─── Canvas Stage ────────────────────────────────────────────────────────── */
+  .stage {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    position: relative;
+  }
+  #setupCanvas { display: block; max-width: 100%; }
+  #tensionCanvas {
+    display: block;
+    width: 100%;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  /* ─── Controls ────────────────────────────────────────────────────────────── */
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex: 1;
+  }
+  button:hover { background: #f0f0f0; }
+  button.active, button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button.danger { border-color: #c0392b; color: #c0392b; }
+  button.danger:hover { background: #c0392b; color: #fff; }
+  #btnReset { flex: none; padding: 5px 12px; font-size: 11px; }
+
+  /* ─── Sliders ─────────────────────────────────────────────────────────────── */
+  .param-block { display: flex; flex-direction: column; gap: 6px; }
+  .param-label { display: flex; justify-content: space-between; align-items: baseline; }
+  .param-label span:first-child { color: var(--muted); }
+  .param-label .val { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  input[type=number], input[type=text] {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 12px;
+    padding: 5px 8px;
+    width: 100%;
+  }
+  input[type=number]:focus, input[type=text]:focus { outline: none; border-color: var(--accent); }
+
+  label.toggle-wrap { display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 8px; }
+  label.toggle-wrap span { color: var(--muted); font-size: 12px; }
+
+  .toggle { position: relative; width: 34px; height: 18px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 18px; transition: background 0.2s; }
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 12px; height: 12px;
+    left: 3px; top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .toggle input:checked + .toggle-slider { background: var(--accent); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+  /* ─── Readout metrics ─────────────────────────────────────────────────────── */
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .metric { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 9px; min-height: 46px; }
+  .metric .m-label { color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+  .metric .m-val { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .separator { height: 1px; background: var(--border); margin: 2px 0; }
+  .speed-row { display: flex; gap: 6px; }
+  .speed-row button { flex: 1; }
+
+  /* ─── Turn counter ────────────────────────────────────────────────────────── */
+  .osc-row { display: flex; gap: 6px; align-items: center; }
+  .osc-row input { flex: 1; }
+  .osc-counter { font-size: 22px; font-weight: 600; text-align: center; padding: 2px 0; }
+  .osc-label { font-size: 10px; color: var(--muted); text-align: center; }
+
+  .hint { font-size: 10px; color: var(--muted); }
+  .warning {
+    font-size: 11px;
+    color: #c0392b;
+    background: #fdf1ef;
+    border: 1px solid #f3cec8;
+    border-radius: var(--radius);
+    padding: 7px 9px;
+    display: none;
+  }
+  .warning.show { display: block; }
+
+  /* ─── Legend ──────────────────────────────────────────────────────────────── */
+  .legend { display: flex; flex-direction: column; gap: 5px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+<link rel="stylesheet" href="/static/main/css/physim.css">
+<link rel="stylesheet" href="/static/main/css/physim.css"><style>
+:root{--bg:#f6fbff!important;--panel:#fff!important;--border:#d7e8f5!important;--text:#163047!important;--muted:#668198!important;--accent:#55b9ea!important;--accent-soft:#dff4ff!important}
+html,body{background:#f6fbff!important;color:#163047!important} body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+header{background:#fff!important;border-bottom:1px solid #d7e8f5!important;color:#163047!important;box-shadow:0 2px 10px rgba(49,112,151,.05)}header .logo,header a{color:#19415e!important}header .sub{color:#668198!important}.workspace{background:#f8fcff!important}.panel{background:#fff!important;border-color:#d7e8f5!important;box-shadow:0 4px 15px rgba(49,112,151,.05)}.panel-title{color:#4e7188!important;border-color:#d7e8f5!important}.stage{background:#f8fcff!important;border-color:#d7e8f5!important}button,input,select{color:#163047!important;background:#fff!important;border-color:#d7e8f5!important}button:hover{border-color:#9bd5ef!important;background:#f4fbff!important}button.primary,.btn.primary{background:#55b9ea!important;color:#fff!important;border-color:#55b9ea!important}input[type=range]{accent-color:#55b9ea!important}.metric{background:#fff!important;border-color:#d7e8f5!important;box-shadow:none!important}.val{color:#1976a4!important}.toggle-slider{background:#d7e8f5!important}.toggle input:checked+.toggle-slider{background:#55b9ea!important}.separator{background:#d7e8f5!important}.hint,.param-label,.m-label{color:#668198!important}.m-val{color:#1f6688!important}.hero-formula,.formula{background:#eff9ff!important;border-color:#d7e8f5!important;color:#267ba3!important}.app-nav a.active{background:#dff4ff!important;color:#1a6d94!important}
+</style></head>
+<body>
+
+<header>
+  <span class="logo">PhySim</span>
+  <span class="sub">Vertical Circular Motion</span>
+  <nav class="app-nav">
+    <a href="/">Home</a>
+    <a href="/simulations/">Simulations</a>
+  </nav>
+</header>
+
+<div class="workspace">
+
+  <div class="panel" id="leftPanel">
+    <div class="panel-title">Parameters</div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Mass (m)</span>
+        <span class="val" id="massVal">1.00 kg</span>
+      </div>
+      <input type="range" id="massSlider" min="0.1" max="3" step="0.05" value="1.0" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Length of string (L)</span>
+        <span class="val" id="lengthVal">1.50 m</span>
+      </div>
+      <input type="range" id="lengthSlider" min="0.5" max="3" step="0.05" value="1.5" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Gravitational field (g)</span>
+        <span class="val" id="gravityVal">9.81 m/s²</span>
+      </div>
+      <input type="range" id="gravitySlider" min="0.5" max="25" step="0.1" value="9.81" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Speed at bottom (v₀)</span>
+        <span class="val" id="v0Val">10.0 m/s</span>
+      </div>
+      <input type="range" id="v0Slider" min="1" max="15" step="0.1" value="10" />
+    </div>
+    <div class="hint" id="criticalHint">Minimum for a full loop: 8.58 m/s</div>
+
+    <div class="separator"></div>
+
+    <div class="param-block">
+      <div class="param-label"><span>Number of turns</span></div>
+      <div class="osc-row">
+        <input type="number" id="turnTarget" min="1" placeholder="blank = continuous" />
+      </div>
+    </div>
+
+    <div class="osc-counter" id="turnCounter">0</div>
+    <div class="osc-label">turns completed</div>
+
+    <div class="separator"></div>
+
+    <label class="toggle-wrap">
+      <span>Show force vectors</span>
+      <label class="toggle">
+        <input type="checkbox" id="vectorToggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+
+    <label class="toggle-wrap">
+      <span>Show trail</span>
+      <label class="toggle">
+        <input type="checkbox" id="trailToggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+
+    <div class="separator"></div>
+    <div class="legend">
+      <div class="panel-title">Legend</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a5a8c"></div>Tension (along string)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b5523a"></div>Weight (downward)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b8860b"></div>Tension components</div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="setupCanvas"></canvas>
+    <canvas id="tensionCanvas" height="150"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Controls</div>
+
+    <div class="btn-row">
+      <button id="btnStart" class="primary">Start</button>
+      <button id="btnPause">Pause</button>
+    </div>
+    <button id="btnReset" class="danger">Reset</button>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Time scale</div>
+    <div class="speed-row">
+      <button id="btnNormal" class="active">1× normal</button>
+      <button id="btnSlow">¼× slow</button>
+    </div>
+
+    <div class="warning" id="slackWarning">String has gone slack — the load leaves the circular path. Increase v₀, or reduce L or g, then Reset.</div>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Physics readout</div>
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="m-label">Angle φ</div>
+        <div class="m-val" id="mAngle">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Speed v</div>
+        <div class="m-val" id="mSpeed">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Tension T</div>
+        <div class="m-val" id="mTension">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Weight mg</div>
+        <div class="m-val" id="mWeight">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Required Fc = mv²/L</div>
+        <div class="m-val" id="mFc">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Critical v₀ (min)</div>
+        <div class="m-val" id="mVCrit">—</div>
+      </div>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="legend">
+      <div class="panel-title">Tension chart</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a5a8c"></div>Tension T(t)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#767676"></div>T = 0 (slack threshold)</div>
+    </div>
+  </div>
+
+</div><script>
+"use strict";
+/* ═══════════════════════════════════════════════════════════════════════════
+   Vertical Circular Motion — a mass on a string, driven by gravity alone
+   once given a speed v0 at the bottom. Energy conservation gives speed as a
+   function of angle; Newton's second law (radial direction) gives tension.
+   Three modules: CoreEngine (physics), UIModule (controls), RenderModule (canvas)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const CoreEngine = (() => {
+  const state = {
+    phi:      0,     // angle from the bottom (rad), increases with motion
+    phiTotal: 0,     // unwrapped angle, used for counting turns
+    direction: 1,    // +1 or -1
+    m:  1.0,
+    L:  1.5,
+    g:  9.81,
+    v0: 10.0,        // speed at the bottom (m/s)
+    turns: 0,
+    running: false,
+    timeScale: 1.0,
+    slack: false,
+    time: 0,
+  };
+
+  // Speed at angle phi via energy conservation (height above the bottom = L(1-cos phi))
+  function speedSquaredAt(phi, params) {
+    const { v0, g, L } = params;
+    return v0*v0 - 2*g*L*(1 - Math.cos(phi));
+  }
+
+  // Tension via Newton's 2nd law in the radial direction:
+  // T - mg cos(phi) = m v^2 / L   =>   T = m v^2 / L + mg cos(phi)
+  function tensionAt(phi, v2, params) {
+    const { m, g, L } = params;
+    return m * v2 / L + m * g * Math.cos(phi);
+  }
+
+  function vCritTop(params) { return Math.sqrt(params.g * params.L); }
+  function v0Critical(params) { return Math.sqrt(5 * params.g * params.L); }
+
+  function metrics() {
+    const v2 = Math.max(speedSquaredAt(state.phi, state), 0);
+    const v  = Math.sqrt(v2);
+    const T  = tensionAt(state.phi, v2, state);
+    const weight = state.m * state.g;
+    const Fc = state.m * v2 / state.L;
+    return { v, v2, T, weight, Fc, vCritTop: vCritTop(state), v0Crit: v0Critical(state) };
+  }
+
+  function advance(dt) {
+    if (!state.running || state.slack) return;
+    const scaledDt = dt * state.timeScale;
+    const SUB = Math.ceil(scaledDt / 0.008) || 1;
+    const subDt = scaledDt / SUB;
+
+    for (let i = 0; i < SUB; i++) {
+      const v2 = speedSquaredAt(state.phi, state);
+      if (v2 <= 0) {
+        // turning point reached (not enough energy to go further) — swing back
+        state.direction *= -1;
+        continue;
+      }
+      const T = tensionAt(state.phi, v2, state);
+      if (T < 0) {
+        state.slack = true;
+        state.running = false;
+        break;
+      }
+      const v = Math.sqrt(v2);
+      const dphi = state.direction * (v / state.L) * subDt;
+      state.phi += dphi;
+      state.phiTotal += dphi;
+    }
+    state.time += scaledDt;
+    state.turns = Math.floor(Math.abs(state.phiTotal) / (2*Math.PI));
+  }
+
+  function reset() {
+    state.phi = 0;
+    state.phiTotal = 0;
+    state.direction = 1;
+    state.turns = 0;
+    state.slack = false;
+    state.time = 0;
+    state.running = false;
+  }
+
+  return { state, advance, reset, metrics, v0Critical, vCritTop };
+})();
+
+const AnimLoop = (() => {
+  let rafId  = null;
+  let lastTs = null;
+  let onTick = null;
+
+  function start(callback) {
+    onTick = callback;
+    lastTs = null;
+    if (!rafId) _loop();
+  }
+  function _loop(ts = 0) {
+    rafId = requestAnimationFrame(_loop);
+    const dt = lastTs === null ? 0 : Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+    if (onTick) onTick(dt);
+  }
+  return { start };
+})();
+
+const RenderModule = (() => {
+  const sCanvas = document.getElementById('setupCanvas');
+  const tCanvas = document.getElementById('tensionCanvas');
+  const sCtx = sCanvas.getContext('2d');
+  const tCtx = tCanvas.getContext('2d');
+
+  const INK   = '#1a1a1a';
+  const MUTED = '#767676';
+  const LIGHT = '#b0b0b0';
+  const BLUE  = '#4a5a8c'; // tension
+  const RED   = '#b5523a'; // weight
+  const GOLD  = '#b8860b'; // tension components
+
+  const TRAIL_MAX = 140;
+  const trail = [];
+
+  const T_HIST = 300;
+  const tHist = [], timeHist = [];
+
+  function resizeCanvas() {
+    const stage = document.getElementById('stage');
+    const tHeight = 150;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight - tHeight - 1;
+    sCanvas.width  = w;
+    sCanvas.height = Math.max(h, 300);
+    tCanvas.width  = w;
+  }
+
+  function clearCanvas(ctx) { ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+
+  function drawArrow(ctx, x0, y0, dx, dy, color, label) {
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ux = dx/len, uy = dy/len;
+    const headLen = 9;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle   = color;
+    ctx.lineWidth   = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0+dx, y0+dy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x0+dx, y0+dy);
+    ctx.lineTo(x0+dx-headLen*(ux-0.4*uy), y0+dy-headLen*(uy+0.4*ux));
+    ctx.lineTo(x0+dx-headLen*(ux+0.4*uy), y0+dy-headLen*(uy-0.4*ux));
+    ctx.closePath();
+    ctx.fill();
+    if (label) {
+      ctx.font = '11px -apple-system, sans-serif';
+      ctx.fillStyle = color;
+      ctx.fillText(label, x0+dx+7, y0+dy);
+    }
+    ctx.restore();
+  }
+
+  function renderSetup(state, m, showVectors, showTrail) {
+    const w = sCanvas.width, h = sCanvas.height;
+    clearCanvas(sCtx);
+
+    const cx = w/2, cy = h/2 + 10;
+    const R = Math.min((h - 90)/2, (w - 140)/2, 150);
+
+    // dashed circular path
+    sCtx.save();
+    sCtx.strokeStyle = LIGHT;
+    sCtx.lineWidth = 1;
+    sCtx.setLineDash([4,4]);
+    sCtx.beginPath();
+    sCtx.arc(cx, cy, R, 0, Math.PI*2);
+    sCtx.stroke();
+    sCtx.setLineDash([]);
+    sCtx.restore();
+
+    // pivot
+    sCtx.save();
+    sCtx.fillStyle = INK;
+    sCtx.beginPath();
+    sCtx.arc(cx, cy, 4, 0, Math.PI*2);
+    sCtx.fill();
+    sCtx.restore();
+
+    const mx = cx + R*Math.sin(state.phi);
+    const my = cy + R*Math.cos(state.phi);
+
+    // trail
+    trail.push({x: mx, y: my});
+    if (trail.length > TRAIL_MAX) trail.shift();
+    if (showTrail && trail.length > 1) {
+      sCtx.save();
+      for (let i = 1; i < trail.length; i++) {
+        const t = i/trail.length;
+        sCtx.strokeStyle = `rgba(26,26,26,${t*0.18})`;
+        sCtx.lineWidth = 1.4;
+        sCtx.beginPath();
+        sCtx.moveTo(trail[i-1].x, trail[i-1].y);
+        sCtx.lineTo(trail[i].x, trail[i].y);
+        sCtx.stroke();
+      }
+      sCtx.restore();
+    }
+
+    // string
+    sCtx.save();
+    sCtx.strokeStyle = state.slack ? LIGHT : INK;
+    sCtx.lineWidth = 2;
+    if (state.slack) sCtx.setLineDash([3,3]);
+    sCtx.beginPath();
+    sCtx.moveTo(cx, cy);
+    sCtx.lineTo(mx, my);
+    sCtx.stroke();
+    sCtx.setLineDash([]);
+    sCtx.restore();
+
+    // mass
+    const bobR = 8 + 4*Math.log1p(state.m);
+    sCtx.save();
+    sCtx.fillStyle = INK;
+    sCtx.beginPath();
+    sCtx.arc(mx, my, bobR, 0, Math.PI*2);
+    sCtx.fill();
+    sCtx.restore();
+
+    // force vectors
+    if (showVectors && !state.slack) {
+      const SCALE = 3.0;
+      // weight: straight down
+      drawArrow(sCtx, mx, my, 0, m.weight*SCALE, RED, 'mg');
+      // tension: from mass toward pivot
+      const Tx = -Math.sin(state.phi) * m.T * SCALE;
+      const Ty = -Math.cos(state.phi) * m.T * SCALE;
+      drawArrow(sCtx, mx, my, Tx, Ty, BLUE, 'T');
+      // tension components (dashed), forming the vector triangle
+      sCtx.save();
+      sCtx.strokeStyle = GOLD;
+      sCtx.lineWidth = 1.3;
+      sCtx.setLineDash([3,3]);
+      sCtx.beginPath();
+      sCtx.moveTo(mx, my); sCtx.lineTo(mx+Tx, my);
+      sCtx.moveTo(mx+Tx, my); sCtx.lineTo(mx+Tx, my+Ty);
+      sCtx.stroke();
+      sCtx.setLineDash([]);
+      sCtx.font = '10px -apple-system, sans-serif';
+      sCtx.fillStyle = GOLD;
+      sCtx.fillText('Tx', mx + Tx/2 - 6, my - 5);
+      sCtx.fillText('Ty', mx + Tx + 5, my + Ty/2);
+      sCtx.restore();
+    }
+
+    // angle label
+    sCtx.save();
+    sCtx.fillStyle = MUTED;
+    sCtx.font = '11px -apple-system, sans-serif';
+    sCtx.textAlign = 'center';
+    sCtx.fillText(`φ = ${(state.phi*180/Math.PI % 360).toFixed(0)}°`, cx, cy + R + 26);
+    if (state.slack) {
+      sCtx.fillStyle = '#c0392b';
+      sCtx.fillText('slack', mx, my - bobR - 8);
+    }
+    sCtx.restore();
+  }
+
+  function renderTensionChart(state, m, currentTime) {
+    const w = tCanvas.width, h = tCanvas.height;
+
+    tHist.push(m.T);
+    timeHist.push(currentTime);
+    if (tHist.length > T_HIST) { tHist.shift(); timeHist.shift(); }
+
+    clearCanvas(tCtx);
+    tCtx.fillStyle = '#ffffff';
+    tCtx.fillRect(0, 0, w, h);
+
+    tCtx.fillStyle = MUTED;
+    tCtx.font = '10px -apple-system, sans-serif';
+    tCtx.textAlign = 'left';
+    tCtx.fillText('TENSION (N)', 8, 13);
+
+    const maxT = Math.max(...tHist.map(Math.abs), m.weight, 1) * 1.2;
+    const PAD = { t: 18, b: 22, l: 40, r: 10 };
+    const cw = w - PAD.l - PAD.r;
+    const ch = h - PAD.t - PAD.b;
+    const axisY = PAD.t + ch;
+    const zeroY = PAD.t + ch/2;
+
+    // gridlines and y ticks (-maxT..maxT)
+    tCtx.save();
+    tCtx.strokeStyle = '#f0f0f0';
+    tCtx.fillStyle = MUTED;
+    tCtx.font = '9px -apple-system, sans-serif';
+    tCtx.textAlign = 'right';
+    for (let i = -2; i <= 2; i++) {
+      const val = (maxT/2) * i;
+      const y = zeroY - (val/maxT) * (ch/2) * 2 * 0.5 * 2; // placeholder, replaced below
+    }
+    tCtx.restore();
+
+    // proper y mapping: zeroY at center, +maxT at top, -maxT at bottom
+    function toY(val) { return zeroY - (val/maxT) * (ch/2); }
+
+    tCtx.save();
+    tCtx.strokeStyle = '#f0f0f0';
+    tCtx.fillStyle = MUTED;
+    tCtx.font = '9px -apple-system, sans-serif';
+    tCtx.textAlign = 'right';
+    [-1, -0.5, 0, 0.5, 1].forEach(frac => {
+      const val = frac * maxT;
+      const y = toY(val);
+      tCtx.fillText(val.toFixed(1), PAD.l - 4, y + 3);
+      tCtx.beginPath(); tCtx.moveTo(PAD.l, y); tCtx.lineTo(PAD.l + cw, y); tCtx.stroke();
+    });
+    tCtx.restore();
+
+    // T = 0 threshold line, emphasized
+    tCtx.save();
+    tCtx.strokeStyle = MUTED;
+    tCtx.lineWidth = 1.3;
+    tCtx.setLineDash([4,3]);
+    const y0 = toY(0);
+    tCtx.beginPath(); tCtx.moveTo(PAD.l, y0); tCtx.lineTo(PAD.l + cw, y0); tCtx.stroke();
+    tCtx.setLineDash([]);
+    tCtx.restore();
+
+    // tension curve
+    if (tHist.length > 1) {
+      tCtx.save();
+      tCtx.strokeStyle = BLUE;
+      tCtx.lineWidth = 1.5;
+      tCtx.beginPath();
+      for (let i = 0; i < tHist.length; i++) {
+        const x = PAD.l + (i/(T_HIST-1)) * cw;
+        const y = toY(tHist[i]);
+        i === 0 ? tCtx.moveTo(x,y) : tCtx.lineTo(x,y);
+      }
+      tCtx.stroke();
+      tCtx.restore();
+    }
+
+    // x-axis: time
+    tCtx.save();
+    tCtx.strokeStyle = MUTED;
+    tCtx.lineWidth = 1;
+    tCtx.beginPath();
+    tCtx.moveTo(PAD.l, axisY); tCtx.lineTo(PAD.l + cw, axisY);
+    tCtx.stroke();
+
+    if (timeHist.length > 1) {
+      const tStart = timeHist[0], tEnd = timeHist[timeHist.length-1];
+      const TICKS = 5;
+      tCtx.fillStyle = MUTED;
+      tCtx.font = '9px -apple-system, sans-serif';
+      tCtx.textAlign = 'center';
+      for (let i = 0; i <= TICKS; i++) {
+        const frac = i/TICKS;
+        const x = PAD.l + frac*cw;
+        const tVal = tStart + frac*(tEnd - tStart);
+        tCtx.beginPath(); tCtx.moveTo(x, axisY); tCtx.lineTo(x, axisY+4); tCtx.stroke();
+        tCtx.fillText(tVal.toFixed(1), x, axisY+15);
+      }
+    }
+    tCtx.textAlign = 'right';
+    tCtx.fillText('Time (s)', PAD.l + cw, axisY + 15);
+    tCtx.restore();
+  }
+
+  function clearTrail() { trail.length = 0; }
+  function clearTensionHistory() { tHist.length = 0; timeHist.length = 0; }
+
+  return { renderSetup, renderTensionChart, resizeCanvas, clearTrail, clearTensionHistory };
+})();
+
+const UIModule = (() => {
+  const { state, reset, metrics } = CoreEngine;
+
+  function refreshAfterInteraction() {
+    const wasRunning = state.running;
+    state.running = false;
+    RenderModule.clearTrail();
+    const m = metrics();
+    RenderModule.renderSetup(state, m, showVectors, showTrail);
+    updateReadouts(m);
+    if (wasRunning && !state.slack) state.running = true;
+  }
+
+  let showVectors = true;
+  let showTrail   = true;
+
+  function bindSlider(sliderId, displayId, stateKey, format) {
+    const slider = document.getElementById(sliderId);
+    const display = document.getElementById(displayId);
+    function update() {
+      const v = parseFloat(slider.value);
+      state[stateKey] = v;
+      display.textContent = format(v);
+      updateCriticalHint();
+      refreshAfterInteraction();
+    }
+    slider.addEventListener('input', update);
+    // initial paint without triggering a spurious "interaction"
+    state[stateKey] = parseFloat(slider.value);
+    display.textContent = format(state[stateKey]);
+  }
+
+  function updateCriticalHint() {
+    const v0c = CoreEngine.v0Critical(state);
+    document.getElementById('criticalHint').textContent = `Minimum for a full loop: ${v0c.toFixed(2)} m/s`;
+  }
+
+  function setupControls() {
+    bindSlider('massSlider',    'massVal',    'm',  v => `${v.toFixed(2)} kg`);
+    bindSlider('lengthSlider',  'lengthVal',  'L',  v => `${v.toFixed(2)} m`);
+    bindSlider('gravitySlider', 'gravityVal', 'g',  v => `${v.toFixed(2)} m/s²`);
+    bindSlider('v0Slider',      'v0Val',      'v0', v => `${v.toFixed(1)} m/s`);
+    updateCriticalHint();
+
+    document.getElementById('vectorToggle').addEventListener('change', function() {
+      showVectors = this.checked;
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('trailToggle').addEventListener('change', function() {
+      showTrail = this.checked;
+      if (!showTrail) RenderModule.clearTrail();
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('btnStart').addEventListener('click', () => {
+      if (state.slack) return; // must Reset before a slack string can run again
+      state.running = true;
+      document.getElementById('btnStart').classList.add('active');
+      document.getElementById('btnPause').classList.remove('active');
+    });
+
+    document.getElementById('btnPause').addEventListener('click', () => {
+      state.running = false;
+      document.getElementById('btnPause').classList.add('active');
+      document.getElementById('btnStart').classList.remove('active');
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+      reset();
+      RenderModule.clearTrail();
+      RenderModule.clearTensionHistory();
+      document.getElementById('btnStart').classList.remove('active');
+      document.getElementById('btnPause').classList.remove('active');
+      document.getElementById('turnCounter').textContent = '0';
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('btnNormal').addEventListener('click', () => {
+      state.timeScale = 1.0;
+      document.getElementById('btnNormal').classList.add('active');
+      document.getElementById('btnSlow').classList.remove('active');
+    });
+
+    document.getElementById('btnSlow').addEventListener('click', () => {
+      state.timeScale = 0.25;
+      document.getElementById('btnSlow').classList.add('active');
+      document.getElementById('btnNormal').classList.remove('active');
+    });
+
+    const ro = new ResizeObserver(() => {
+      RenderModule.resizeCanvas();
+      refreshAfterInteraction();
+    });
+    ro.observe(document.getElementById('stage'));
+
+    RenderModule.resizeCanvas();
+  }
+
+  function updateReadouts(m) {
+    const fmt2 = v => v.toFixed(2);
+    const fmt1 = v => v.toFixed(1);
+
+    document.getElementById('mAngle').textContent  = `${(state.phi*180/Math.PI % 360).toFixed(1)}°`;
+    document.getElementById('mSpeed').textContent   = `${fmt2(m.v)} m/s`;
+    document.getElementById('mTension').textContent = `${fmt2(m.T)} N`;
+    document.getElementById('mWeight').textContent  = `${fmt2(m.weight)} N`;
+    document.getElementById('mFc').textContent      = `${fmt2(m.Fc)} N`;
+    document.getElementById('mVCrit').textContent   = `${fmt2(m.v0Crit)} m/s`;
+
+    document.getElementById('turnCounter').textContent = state.turns;
+
+    document.getElementById('slackWarning').classList.toggle('show', state.slack);
+
+    const target = parseInt(document.getElementById('turnTarget').value);
+    if (!isNaN(target) && state.turns >= target && state.running) {
+      state.running = false;
+      document.getElementById('btnStart').classList.remove('active');
+    }
+  }
+
+  return { setupControls, refreshAfterInteraction, updateReadouts,
+           getShowVectors: () => showVectors, getShowTrail: () => showTrail };
+})();
+
+(function main() {
+  UIModule.setupControls();
+
+  function tick(dt) {
+    CoreEngine.advance(dt);
+    const m = CoreEngine.metrics();
+    RenderModule.renderSetup(CoreEngine.state, m, UIModule.getShowVectors(), UIModule.getShowTrail());
+    if (CoreEngine.state.running) {
+      RenderModule.renderTensionChart(CoreEngine.state, m, CoreEngine.state.time);
+    }
+    UIModule.updateReadouts(m);
+  }
+
+  AnimLoop.start(tick);
+  UIModule.refreshAfterInteraction();
+})();
+</script>
+</body>
+</html>
