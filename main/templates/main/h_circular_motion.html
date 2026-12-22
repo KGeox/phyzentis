@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Horizontal Circular Motion</title>
+<style>
+  :root {
+    --bg:      #ffffff;
+    --panel:   #fafafa;
+    --border:  #e2e2e2;
+    --text:    #1a1a1a;
+    --muted:   #767676;
+    --accent:  #1a1a1a;
+    --radius:  6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ─── Header ─────────────────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .logo { font-size: 15px; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+
+  /* ─── Layout ─────────────────────────────────────────────────────────────── */
+  .workspace {
+    display: grid;
+    grid-template-columns: 250px 1fr 220px;
+    gap: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ─── Panels ─────────────────────────────────────────────────────────────── */
+  .panel {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+
+  .panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ─── Canvas Stage ────────────────────────────────────────────────────────── */
+  .stage {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    position: relative;
+  }
+  #setupCanvas { display: block; max-width: 100%; }
+  #relationCanvas {
+    display: block;
+    width: 100%;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  /* ─── Controls ────────────────────────────────────────────────────────────── */
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex: 1;
+  }
+  button:hover { background: #f0f0f0; }
+  button.active, button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button.danger { border-color: #c0392b; color: #c0392b; }
+  button.danger:hover { background: #c0392b; color: #fff; }
+  #btnReset { flex: none; padding: 5px 12px; font-size: 11px; }
+
+  /* ─── Sliders ─────────────────────────────────────────────────────────────── */
+  .param-block { display: flex; flex-direction: column; gap: 6px; }
+  .param-label { display: flex; justify-content: space-between; align-items: baseline; }
+  .param-label span:first-child { color: var(--muted); }
+  .param-label .val { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  input[type=number], input[type=text] {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 12px;
+    padding: 5px 8px;
+    width: 100%;
+  }
+  input[type=number]:focus, input[type=text]:focus { outline: none; border-color: var(--accent); }
+
+  label.toggle-wrap { display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 8px; }
+  label.toggle-wrap span { color: var(--muted); font-size: 12px; }
+
+  .toggle { position: relative; width: 34px; height: 18px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 18px; transition: background 0.2s; }
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 12px; height: 12px;
+    left: 3px; top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .toggle input:checked + .toggle-slider { background: var(--accent); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+  /* ─── Readout metrics ─────────────────────────────────────────────────────── */
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .metric { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 9px; min-height: 46px; }
+  .metric .m-label { color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+  .metric .m-val { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .separator { height: 1px; background: var(--border); margin: 2px 0; }
+  .speed-row { display: flex; gap: 6px; }
+  .speed-row button { flex: 1; }
+
+  /* ─── Turn counter ────────────────────────────────────────────────────────── */
+  .osc-row { display: flex; gap: 6px; align-items: center; }
+  .osc-row input { flex: 1; }
+  .osc-counter { font-size: 22px; font-weight: 600; text-align: center; padding: 2px 0; }
+  .osc-label { font-size: 10px; color: var(--muted); text-align: center; }
+
+  .hint { font-size: 10px; color: var(--muted); }
+  .warning {
+    font-size: 11px;
+    color: #c0392b;
+    background: #fdf1ef;
+    border: 1px solid #f3cec8;
+    border-radius: var(--radius);
+    padding: 7px 9px;
+    display: none;
+  }
+  .warning.show { display: block; }
+
+  /* ─── Legend ──────────────────────────────────────────────────────────────── */
+  .legend { display: flex; flex-direction: column; gap: 5px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+<link rel="stylesheet" href="/static/main/css/physim.css">
+<link rel="stylesheet" href="/static/main/css/physim.css"><style>
+:root{--bg:#f6fbff!important;--panel:#fff!important;--border:#d7e8f5!important;--text:#163047!important;--muted:#668198!important;--accent:#55b9ea!important;--accent-soft:#dff4ff!important}
+html,body{background:#f6fbff!important;color:#163047!important} body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+header{background:#fff!important;border-bottom:1px solid #d7e8f5!important;color:#163047!important;box-shadow:0 2px 10px rgba(49,112,151,.05)}header .logo,header a{color:#19415e!important}header .sub{color:#668198!important}.workspace{background:#f8fcff!important}.panel{background:#fff!important;border-color:#d7e8f5!important;box-shadow:0 4px 15px rgba(49,112,151,.05)}.panel-title{color:#4e7188!important;border-color:#d7e8f5!important}.stage{background:#f8fcff!important;border-color:#d7e8f5!important}button,input,select{color:#163047!important;background:#fff!important;border-color:#d7e8f5!important}button:hover{border-color:#9bd5ef!important;background:#f4fbff!important}button.primary,.btn.primary{background:#55b9ea!important;color:#fff!important;border-color:#55b9ea!important}input[type=range]{accent-color:#55b9ea!important}.metric{background:#fff!important;border-color:#d7e8f5!important;box-shadow:none!important}.val{color:#1976a4!important}.toggle-slider{background:#d7e8f5!important}.toggle input:checked+.toggle-slider{background:#55b9ea!important}.separator{background:#d7e8f5!important}.hint,.param-label,.m-label{color:#668198!important}.m-val{color:#1f6688!important}.hero-formula,.formula{background:#eff9ff!important;border-color:#d7e8f5!important;color:#267ba3!important}.app-nav a.active{background:#dff4ff!important;color:#1a6d94!important}
+</style></head>
+<body>
+
+<header>
+  <span class="logo">PhySim</span>
+  <span class="sub">Horizontal Circular Motion</span>
+  <nav class="app-nav">
+    <a href="/">Home</a>
+    <a href="/simulations/">Simulations</a>
+  </nav>
+</header>
+
+<div class="workspace">
+
+  <div class="panel" id="leftPanel">
+    <div class="panel-title">Parameters</div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Mass (m)</span>
+        <span class="val" id="massVal">1.00 kg</span>
+      </div>
+      <input type="range" id="massSlider" min="0.1" max="3" step="0.05" value="1.0" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Length of string (L)</span>
+        <span class="val" id="lengthVal">1.50 m</span>
+      </div>
+      <input type="range" id="lengthSlider" min="0.5" max="3" step="0.05" value="1.5" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Gravitational field (g)</span>
+        <span class="val" id="gravityVal">9.81 m/s²</span>
+      </div>
+      <input type="range" id="gravitySlider" min="0.5" max="25" step="0.1" value="9.81" />
+    </div>
+
+    <div class="param-block">
+      <div class="param-label">
+        <span>Angular speed (ω)</span>
+        <span class="val" id="omegaVal">4.00 rad/s</span>
+      </div>
+      <input type="range" id="omegaSlider" min="0.5" max="10" step="0.05" value="4" />
+    </div>
+    <div class="hint" id="criticalHint">Minimum to lift off vertical: 2.56 rad/s</div>
+
+    <div class="separator"></div>
+
+    <div class="param-block">
+      <div class="param-label"><span>Number of turns</span></div>
+      <div class="osc-row">
+        <input type="number" id="turnTarget" min="1" placeholder="blank = continuous" />
+      </div>
+    </div>
+
+    <div class="osc-counter" id="turnCounter">0</div>
+    <div class="osc-label">turns completed</div>
+
+    <div class="separator"></div>
+
+    <label class="toggle-wrap">
+      <span>Show force vectors</span>
+      <label class="toggle">
+        <input type="checkbox" id="vectorToggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+
+    <label class="toggle-wrap">
+      <span>Show trail (top view)</span>
+      <label class="toggle">
+        <input type="checkbox" id="trailToggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </label>
+
+    <div class="separator"></div>
+    <div class="legend">
+      <div class="panel-title">Legend</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a5a8c"></div>Tension (along string)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b5523a"></div>Weight (downward)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b8860b"></div>Tension components</div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="setupCanvas"></canvas>
+    <canvas id="relationCanvas" height="150"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Controls</div>
+
+    <div class="btn-row">
+      <button id="btnStart" class="primary">Start</button>
+      <button id="btnPause">Pause</button>
+    </div>
+    <button id="btnReset" class="danger">Reset</button>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Time scale</div>
+    <div class="speed-row">
+      <button id="btnNormal" class="active">1× normal</button>
+      <button id="btnSlow">¼× slow</button>
+    </div>
+
+    <div class="warning" id="belowCriticalWarning">ω is below the minimum needed to lift the string off vertical — the load just hangs at rest (θ = 0).</div>
+
+    <div class="separator"></div>
+
+    <div class="panel-title">Physics readout</div>
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="m-label">Cone angle θ</div>
+        <div class="m-val" id="mTheta">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Radius r</div>
+        <div class="m-val" id="mRadius">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Speed v</div>
+        <div class="m-val" id="mSpeed">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Period</div>
+        <div class="m-val" id="mPeriod">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Tension T</div>
+        <div class="m-val" id="mTension">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Weight mg</div>
+        <div class="m-val" id="mWeight">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Tension: vertical Tv</div>
+        <div class="m-val" id="mTv">—</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">Tension: horizontal Th</div>
+        <div class="m-val" id="mTh">—</div>
+      </div>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="legend">
+      <div class="panel-title">θ – ω relationship</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a5a8c"></div>cos θ = g / (ω²L)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#b8860b"></div>Current operating point</div>
+    </div>
+  </div>
+
+</div><script>
+"use strict";
+/* ═══════════════════════════════════════════════════════════════════════════
+   Horizontal Circular Motion — a conical pendulum.
+   Unlike vertical circular motion, a conical pendulum in steady state moves
+   at CONSTANT angular speed, constant cone angle, constant tension — the
+   string sweeps a cone rather than swinging through varying speed/tension.
+   Two synchronized views:
+     - Side view:  a static force diagram at the true cone angle θ
+                   (weight, tension, and tension's vertical/horizontal parts)
+     - Top view:   the live animated circular path, looking down the axis
+   Three modules: CoreEngine (physics), UIModule (controls), RenderModule (canvas)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const CoreEngine = (() => {
+  const state = {
+    phi: 0,        // azimuthal angle in the horizontal circle (rad)
+    phiTotal: 0,   // unwrapped, for counting turns
+    m: 1.0,
+    L: 1.5,
+    g: 9.81,
+    omega: 4.0,    // angular speed (rad/s)
+    turns: 0,
+    running: false,
+    timeScale: 1.0,
+    time: 0,
+  };
+
+  function omegaCritical(params) { return Math.sqrt(params.g / params.L); }
+
+  function metrics() {
+    const { m, L, g, omega } = state;
+    const cosThetaRaw = g / (omega*omega*L);
+    const cosTheta = Math.min(cosThetaRaw, 1); // clamp: below critical omega, theta = 0
+    const theta = Math.acos(cosTheta);
+    const sinTheta = Math.sin(theta);
+    const r = L * sinTheta;
+    const v = omega * r;
+    const T = m * omega * omega * L;
+    const Tv = T * cosTheta;
+    const Th = T * sinTheta;
+    const weight = m * g;
+    const period = 2*Math.PI / omega;
+    return { theta, r, v, T, Tv, Th, weight, period, omegaCrit: omegaCritical(state), belowCritical: cosThetaRaw >= 1 };
+  }
+
+  function advance(dt) {
+    if (!state.running) return;
+    const scaledDt = dt * state.timeScale;
+    state.phi += state.omega * scaledDt;
+    state.phiTotal += state.omega * scaledDt;
+    state.time += scaledDt;
+    state.turns = Math.floor(state.phiTotal / (2*Math.PI));
+  }
+
+  function reset() {
+    state.phi = 0;
+    state.phiTotal = 0;
+    state.turns = 0;
+    state.time = 0;
+    state.running = false;
+  }
+
+  return { state, advance, reset, metrics, omegaCritical };
+})();
+
+const AnimLoop = (() => {
+  let rafId  = null;
+  let lastTs = null;
+  let onTick = null;
+
+  function start(callback) {
+    onTick = callback;
+    lastTs = null;
+    if (!rafId) _loop();
+  }
+  function _loop(ts = 0) {
+    rafId = requestAnimationFrame(_loop);
+    const dt = lastTs === null ? 0 : Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+    if (onTick) onTick(dt);
+  }
+  return { start };
+})();
+
+const RenderModule = (() => {
+  const sCanvas = document.getElementById('setupCanvas');
+  const rCanvas = document.getElementById('relationCanvas');
+  const sCtx = sCanvas.getContext('2d');
+  const rCtx = rCanvas.getContext('2d');
+
+  const INK   = '#1a1a1a';
+  const MUTED = '#767676';
+  const LIGHT = '#b0b0b0';
+  const BORDER = '#e2e2e2';
+  const BLUE  = '#4a5a8c'; // tension
+  const RED   = '#b5523a'; // weight
+  const GOLD  = '#b8860b'; // tension components
+
+  const TRAIL_MAX = 200;
+  const trail = [];
+
+  function resizeCanvas() {
+    const stage = document.getElementById('stage');
+    const rHeight = 150;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight - rHeight - 1;
+    sCanvas.width  = w;
+    sCanvas.height = Math.max(h, 300);
+    rCanvas.width  = w;
+  }
+
+  function clearCanvas(ctx) { ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+
+  function drawArrow(ctx, x0, y0, dx, dy, color, label) {
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ux = dx/len, uy = dy/len;
+    const headLen = 9;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle   = color;
+    ctx.lineWidth   = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0+dx, y0+dy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x0+dx, y0+dy);
+    ctx.lineTo(x0+dx-headLen*(ux-0.4*uy), y0+dy-headLen*(uy+0.4*ux));
+    ctx.lineTo(x0+dx-headLen*(ux+0.4*uy), y0+dy-headLen*(uy-0.4*ux));
+    ctx.closePath();
+    ctx.fill();
+    if (label) {
+      ctx.font = '11px -apple-system, sans-serif';
+      ctx.fillStyle = color;
+      ctx.fillText(label, x0+dx+7, y0+dy);
+    }
+    ctx.restore();
+  }
+
+  // ── Side view: a static force diagram at the true cone angle θ ────────── //
+  function drawSideView(regionX, regionW, h, state, m, showVectors) {
+    const px = regionX + regionW/2, py = 30;
+    const Lpx = Math.min(h - 90, regionW*0.42, 200);
+    const mx = px + Lpx * Math.sin(m.theta);
+    const my = py + Lpx * Math.cos(m.theta);
+    const rpx = Lpx * Math.sin(m.theta);
+
+    // perspective ellipse hinting at the swept circle
+    sCtx.save();
+    sCtx.strokeStyle = LIGHT;
+    sCtx.lineWidth = 1;
+    sCtx.setLineDash([3,3]);
+    sCtx.beginPath();
+    sCtx.ellipse(px, my, Math.max(rpx, 2), Math.max(rpx*0.28, 1), 0, 0, Math.PI*2);
+    sCtx.stroke();
+    sCtx.setLineDash([]);
+    sCtx.restore();
+
+    // pivot
+    sCtx.save();
+    sCtx.fillStyle = INK;
+    sCtx.beginPath(); sCtx.arc(px, py, 4, 0, Math.PI*2); sCtx.fill();
+    sCtx.restore();
+
+    // string
+    sCtx.save();
+    sCtx.strokeStyle = INK;
+    sCtx.lineWidth = 2;
+    sCtx.beginPath();
+    sCtx.moveTo(px, py); sCtx.lineTo(mx, my);
+    sCtx.stroke();
+    sCtx.restore();
+
+    // vertical reference (dashed) to show the angle θ
+    sCtx.save();
+    sCtx.strokeStyle = LIGHT;
+    sCtx.lineWidth = 1;
+    sCtx.setLineDash([3,3]);
+    sCtx.beginPath();
+    sCtx.moveTo(px, py); sCtx.lineTo(px, my);
+    sCtx.stroke();
+    sCtx.setLineDash([]);
+    if (m.theta > 0.03) {
+      sCtx.strokeStyle = 'rgba(74,90,140,0.4)';
+      sCtx.lineWidth = 1.3;
+      sCtx.beginPath();
+      sCtx.arc(px, py, 28, Math.PI/2, Math.PI/2 - m.theta, true);
+      sCtx.stroke();
+      sCtx.fillStyle = BLUE;
+      sCtx.font = '11px -apple-system, sans-serif';
+      const midA = Math.PI/2 - m.theta/2;
+      sCtx.fillText('θ', px + 38*Math.cos(midA) - 4, py + 38*Math.sin(midA));
+    }
+    sCtx.restore();
+
+    // mass
+    const bobR = 8 + 4*Math.log1p(state.m);
+    sCtx.save();
+    sCtx.fillStyle = INK;
+    sCtx.beginPath(); sCtx.arc(mx, my, bobR, 0, Math.PI*2); sCtx.fill();
+    sCtx.restore();
+
+    if (showVectors) {
+      const SCALE = 3.0;
+      // weight
+      drawArrow(sCtx, mx, my, 0, m.weight*SCALE, RED, 'mg');
+      // tension (mass toward pivot)
+      const ux = px - mx, uy = py - my;
+      const ulen = Math.hypot(ux, uy) || 1;
+      const Tx = (ux/ulen) * m.T * SCALE;
+      const Ty = (uy/ulen) * m.T * SCALE;
+      drawArrow(sCtx, mx, my, Tx, Ty, BLUE, 'T');
+      // components: vertical Tv (up), horizontal Th (toward pivot's x)
+      const TvPx = -m.Tv * SCALE;         // upward
+      const ThPx = (ux/ulen >= 0 ? 1 : -1) * m.Th * SCALE; // toward the pivot's side
+      sCtx.save();
+      sCtx.strokeStyle = GOLD;
+      sCtx.lineWidth = 1.3;
+      sCtx.setLineDash([3,3]);
+      sCtx.beginPath();
+      sCtx.moveTo(mx, my); sCtx.lineTo(mx, my + TvPx);
+      sCtx.moveTo(mx, my + TvPx); sCtx.lineTo(mx + ThPx, my + TvPx);
+      sCtx.stroke();
+      sCtx.setLineDash([]);
+      sCtx.font = '10px -apple-system, sans-serif';
+      sCtx.fillStyle = GOLD;
+      sCtx.fillText('Tv', mx + 5, my + TvPx/2);
+      sCtx.fillText('Th', mx + ThPx/2 - 6, my + TvPx - 6);
+      sCtx.restore();
+    }
+
+    sCtx.save();
+    sCtx.fillStyle = MUTED;
+    sCtx.font = '11px -apple-system, sans-serif';
+    sCtx.textAlign = 'center';
+    sCtx.fillText('Side view (force diagram)', px, h - 10);
+    sCtx.restore();
+  }
+
+  // ── Top view: the live animated circular path ─────────────────────────── //
+  function drawTopView(regionX, regionW, h, state, m, showTrail) {
+    const px = regionX + regionW/2, py = h/2 + 10;
+    const pxPerM = Math.min((h - 90)/2, regionW*0.42, 200) / Math.max(state.L, 0.01);
+    const rpx = m.r * pxPerM;
+
+    sCtx.save();
+    sCtx.strokeStyle = LIGHT;
+    sCtx.lineWidth = 1;
+    sCtx.setLineDash([4,4]);
+    sCtx.beginPath();
+    sCtx.arc(px, py, Math.max(rpx, 1), 0, Math.PI*2);
+    sCtx.stroke();
+    sCtx.setLineDash([]);
+    sCtx.restore();
+
+    sCtx.save();
+    sCtx.fillStyle = INK;
+    sCtx.beginPath(); sCtx.arc(px, py, 4, 0, Math.PI*2); sCtx.fill();
+    sCtx.restore();
+
+    const mx = px + rpx*Math.cos(state.phi);
+    const my = py + rpx*Math.sin(state.phi);
+
+    trail.push({x: mx, y: my});
+    if (trail.length > TRAIL_MAX) trail.shift();
+    if (showTrail && trail.length > 1) {
+      sCtx.save();
+      for (let i = 1; i < trail.length; i++) {
+        const t = i/trail.length;
+        sCtx.strokeStyle = `rgba(26,26,26,${t*0.2})`;
+        sCtx.lineWidth = 1.4;
+        sCtx.beginPath();
+        sCtx.moveTo(trail[i-1].x, trail[i-1].y);
+        sCtx.lineTo(trail[i].x, trail[i].y);
+        sCtx.stroke();
+      }
+      sCtx.restore();
+    }
+
+    sCtx.save();
+    sCtx.strokeStyle = INK;
+    sCtx.lineWidth = 1.5;
+    sCtx.beginPath();
+    sCtx.moveTo(px, py); sCtx.lineTo(mx, my);
+    sCtx.stroke();
+    sCtx.restore();
+
+    const bobR = 8 + 4*Math.log1p(state.m);
+    sCtx.save();
+    sCtx.fillStyle = INK;
+    sCtx.beginPath(); sCtx.arc(mx, my, bobR*0.85, 0, Math.PI*2); sCtx.fill();
+    sCtx.restore();
+
+    sCtx.save();
+    sCtx.fillStyle = MUTED;
+    sCtx.font = '11px -apple-system, sans-serif';
+    sCtx.textAlign = 'center';
+    sCtx.fillText('Top view (looking down the axis)', px, h - 10);
+    sCtx.restore();
+  }
+
+  function renderSetup(state, m, showVectors, showTrail) {
+    const w = sCanvas.width, h = sCanvas.height;
+    clearCanvas(sCtx);
+
+    const half = w/2;
+    sCtx.save();
+    sCtx.strokeStyle = BORDER;
+    sCtx.lineWidth = 1;
+    sCtx.beginPath();
+    sCtx.moveTo(half, 6); sCtx.lineTo(half, h - 30);
+    sCtx.stroke();
+    sCtx.restore();
+
+    drawSideView(0, half, h, state, m, showVectors);
+    drawTopView(half, half, h, state, m, showTrail);
+  }
+
+  // ── θ vs ω relationship chart, with a marker at the current point ──────── //
+  function renderRelationChart(state, m) {
+    const w = rCanvas.width, h = rCanvas.height;
+    clearCanvas(rCtx);
+    rCtx.fillStyle = '#ffffff';
+    rCtx.fillRect(0, 0, w, h);
+
+    rCtx.fillStyle = MUTED;
+    rCtx.font = '10px -apple-system, sans-serif';
+    rCtx.textAlign = 'left';
+    rCtx.fillText('CONE ANGLE θ vs ANGULAR SPEED ω', 8, 13);
+
+    const PAD = { t: 18, b: 22, l: 34, r: 14 };
+    const cw = w - PAD.l - PAD.r;
+    const ch = h - PAD.t - PAD.b;
+    const axisY = PAD.t + ch;
+
+    const omegaMax = 10;
+    function toX(omega) { return PAD.l + (omega/omegaMax) * cw; }
+    function toY(thetaDeg) { return PAD.t + ch - (thetaDeg/90) * ch; }
+
+    // gridlines
+    rCtx.save();
+    rCtx.strokeStyle = '#f0f0f0';
+    rCtx.fillStyle = MUTED;
+    rCtx.font = '9px -apple-system, sans-serif';
+    rCtx.textAlign = 'right';
+    [0, 30, 60, 90].forEach(deg => {
+      const y = toY(deg);
+      rCtx.fillText(deg + '°', PAD.l - 4, y + 3);
+      rCtx.beginPath(); rCtx.moveTo(PAD.l, y); rCtx.lineTo(PAD.l + cw, y); rCtx.stroke();
+    });
+    rCtx.restore();
+
+    // curve: theta(omega) for current L, g
+    rCtx.save();
+    rCtx.strokeStyle = BLUE;
+    rCtx.lineWidth = 1.5;
+    rCtx.beginPath();
+    const N = 100;
+    for (let i = 0; i <= N; i++) {
+      const omega = 0.05 + (omegaMax - 0.05) * (i/N);
+      const cosTheta = Math.min(state.g / (omega*omega*state.L), 1);
+      const thetaDeg = Math.acos(cosTheta) * 180/Math.PI;
+      const x = toX(omega), y = toY(thetaDeg);
+      i === 0 ? rCtx.moveTo(x,y) : rCtx.lineTo(x,y);
+    }
+    rCtx.stroke();
+    rCtx.restore();
+
+    // current operating point
+    rCtx.save();
+    rCtx.fillStyle = GOLD;
+    const cx = toX(state.omega), cy = toY(m.theta*180/Math.PI);
+    rCtx.beginPath(); rCtx.arc(cx, cy, 4, 0, Math.PI*2); rCtx.fill();
+    rCtx.strokeStyle = 'rgba(184,134,11,0.4)';
+    rCtx.lineWidth = 1;
+    rCtx.setLineDash([3,3]);
+    rCtx.beginPath(); rCtx.moveTo(cx, axisY); rCtx.lineTo(cx, cy); rCtx.stroke();
+    rCtx.beginPath(); rCtx.moveTo(PAD.l, cy); rCtx.lineTo(cx, cy); rCtx.stroke();
+    rCtx.setLineDash([]);
+    rCtx.restore();
+
+    // x-axis
+    rCtx.save();
+    rCtx.strokeStyle = MUTED;
+    rCtx.lineWidth = 1;
+    rCtx.beginPath();
+    rCtx.moveTo(PAD.l, axisY); rCtx.lineTo(PAD.l + cw, axisY);
+    rCtx.stroke();
+    rCtx.fillStyle = MUTED;
+    rCtx.font = '9px -apple-system, sans-serif';
+    rCtx.textAlign = 'center';
+    for (let om = 0; om <= omegaMax; om += 2) {
+      const x = toX(om);
+      rCtx.beginPath(); rCtx.moveTo(x, axisY); rCtx.lineTo(x, axisY+4); rCtx.stroke();
+      rCtx.fillText(om.toString(), x, axisY+15);
+    }
+    rCtx.textAlign = 'right';
+    rCtx.fillText('ω (rad/s)', PAD.l + cw, axisY + 15);
+    rCtx.restore();
+  }
+
+  function clearTrail() { trail.length = 0; }
+
+  return { renderSetup, renderRelationChart, resizeCanvas, clearTrail };
+})();
+
+const UIModule = (() => {
+  const { state, reset, metrics } = CoreEngine;
+
+  function refreshAfterInteraction() {
+    const wasRunning = state.running;
+    state.running = false;
+    const m = metrics();
+    RenderModule.renderSetup(state, m, showVectors, showTrail);
+    RenderModule.renderRelationChart(state, m);
+    updateReadouts(m);
+    if (wasRunning) state.running = true;
+  }
+
+  let showVectors = true;
+  let showTrail   = true;
+
+  function bindSlider(sliderId, displayId, stateKey, format) {
+    const slider = document.getElementById(sliderId);
+    const display = document.getElementById(displayId);
+    function update() {
+      const v = parseFloat(slider.value);
+      state[stateKey] = v;
+      display.textContent = format(v);
+      updateCriticalHint();
+      refreshAfterInteraction();
+    }
+    slider.addEventListener('input', update);
+    state[stateKey] = parseFloat(slider.value);
+    display.textContent = format(state[stateKey]);
+  }
+
+  function updateCriticalHint() {
+    const wc = CoreEngine.omegaCritical(state);
+    document.getElementById('criticalHint').textContent = `Minimum to lift off vertical: ${wc.toFixed(2)} rad/s`;
+  }
+
+  function setupControls() {
+    bindSlider('massSlider',    'massVal',    'm',     v => `${v.toFixed(2)} kg`);
+    bindSlider('lengthSlider',  'lengthVal',  'L',     v => `${v.toFixed(2)} m`);
+    bindSlider('gravitySlider', 'gravityVal', 'g',     v => `${v.toFixed(2)} m/s²`);
+    bindSlider('omegaSlider',   'omegaVal',   'omega', v => `${v.toFixed(2)} rad/s`);
+    updateCriticalHint();
+
+    document.getElementById('vectorToggle').addEventListener('change', function() {
+      showVectors = this.checked;
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('trailToggle').addEventListener('change', function() {
+      showTrail = this.checked;
+      if (!showTrail) RenderModule.clearTrail();
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('btnStart').addEventListener('click', () => {
+      state.running = true;
+      document.getElementById('btnStart').classList.add('active');
+      document.getElementById('btnPause').classList.remove('active');
+    });
+
+    document.getElementById('btnPause').addEventListener('click', () => {
+      state.running = false;
+      document.getElementById('btnPause').classList.add('active');
+      document.getElementById('btnStart').classList.remove('active');
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+      reset();
+      RenderModule.clearTrail();
+      document.getElementById('btnStart').classList.remove('active');
+      document.getElementById('btnPause').classList.remove('active');
+      document.getElementById('turnCounter').textContent = '0';
+      refreshAfterInteraction();
+    });
+
+    document.getElementById('btnNormal').addEventListener('click', () => {
+      state.timeScale = 1.0;
+      document.getElementById('btnNormal').classList.add('active');
+      document.getElementById('btnSlow').classList.remove('active');
+    });
+
+    document.getElementById('btnSlow').addEventListener('click', () => {
+      state.timeScale = 0.25;
+      document.getElementById('btnSlow').classList.add('active');
+      document.getElementById('btnNormal').classList.remove('active');
+    });
+
+    const ro = new ResizeObserver(() => {
+      RenderModule.resizeCanvas();
+      refreshAfterInteraction();
+    });
+    ro.observe(document.getElementById('stage'));
+
+    RenderModule.resizeCanvas();
+  }
+
+  function updateReadouts(m) {
+    const fmt2 = v => v.toFixed(2);
+
+    document.getElementById('mTheta').textContent  = `${(m.theta*180/Math.PI).toFixed(1)}°`;
+    document.getElementById('mRadius').textContent = `${fmt2(m.r)} m`;
+    document.getElementById('mSpeed').textContent  = `${fmt2(m.v)} m/s`;
+    document.getElementById('mPeriod').textContent = `${fmt2(m.period)} s`;
+    document.getElementById('mTension').textContent = `${fmt2(m.T)} N`;
+    document.getElementById('mWeight').textContent  = `${fmt2(m.weight)} N`;
+    document.getElementById('mTv').textContent      = `${fmt2(m.Tv)} N`;
+    document.getElementById('mTh').textContent      = `${fmt2(m.Th)} N`;
+
+    document.getElementById('turnCounter').textContent = state.turns;
+    document.getElementById('belowCriticalWarning').classList.toggle('show', m.belowCritical);
+
+    const target = parseInt(document.getElementById('turnTarget').value);
+    if (!isNaN(target) && state.turns >= target && state.running) {
+      state.running = false;
+      document.getElementById('btnStart').classList.remove('active');
+    }
+  }
+
+  return { setupControls, refreshAfterInteraction, updateReadouts,
+           getShowVectors: () => showVectors, getShowTrail: () => showTrail };
+})();
+
+(function main() {
+  UIModule.setupControls();
+
+  function tick(dt) {
+    CoreEngine.advance(dt);
+    const m = CoreEngine.metrics();
+    RenderModule.renderSetup(CoreEngine.state, m, UIModule.getShowVectors(), UIModule.getShowTrail());
+    if (CoreEngine.state.running) {
+      RenderModule.renderRelationChart(CoreEngine.state, m);
+    }
+    UIModule.updateReadouts(m);
+  }
+
+  AnimLoop.start(tick);
+  UIModule.refreshAfterInteraction();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{% extends "main/base.html" %}
+{% block title %}Your profile{% endblock %}
+{% block content %}
+<h1 style="font-size:22px; margin-bottom:16px;">Your profile</h1>
+<p style="margin-bottom:6px;"><strong>Username:</strong> {{ user.username }}</p>
+<p style="margin-bottom:6px;"><strong>Email:</strong> {{ user.email|default:"—" }}</p>
+{% endblock %}
