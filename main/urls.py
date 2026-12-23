@@ -3,6 +3,9 @@ from . import views
 
 urlpatterns = [
     path('', views.home, name='home'),
+    path('sim/<slug:slug>/', views.new_simulation, name='new_simulation'),
+    path('service-worker.js', views.service_worker, name='service_worker'),
+    path('teacher/submission/<int:submission_id>/grade/', views.grade_submission, name='grade_submission'),
     path('simulations/', views.simulations, name='simulations'),
     path('pendulum/', views.pendulum, name='pendulum'),
     path('string/', views.string_pend, name='string'),

@@ -1,4 +1,8 @@
 import json
+from pathlib import Path
+from django.http import HttpResponse
+from django.urls import reverse
+from .simulation_catalog import NEW_SIMULATIONS
 from django.contrib.auth.decorators import login_required
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import JsonResponse, HttpResponseBadRequest
@@ -20,12 +24,34 @@ SIMULATIONS = [
 ]
 
 
+def simulation_library():
+    return SIMULATIONS + [
+        {**item, 'href': reverse('new_simulation', args=[item['slug']])}
+        for item in NEW_SIMULATIONS
+    ]
+
+
 def home(request):
-    return render(request, 'main/home.html', {'simulations': SIMULATIONS})
+    return render(request, 'main/home.html', {'simulations': simulation_library()})
 
 
 def simulations(request):
-    return render(request, 'main/simulations.html', {'simulations': SIMULATIONS})
+    return render(request, 'main/simulations.html', {'simulations': simulation_library()})
+
+
+def new_simulation(request, slug):
+    item = next((sim for sim in NEW_SIMULATIONS if sim['slug'] == slug), None)
+    if item is None:
+        from django.http import Http404
+        raise Http404('Simulation not found')
+    return render(request, 'main/new_simulations/' + slug + '.html', {'sim': item})
+
+
+def service_worker(request):
+    source = Path(__file__).parent / 'static' / 'main' / 'js' / 'service-worker.js'
+    response = HttpResponse(source.read_text(encoding='utf8'), content_type='application/javascript')
+    response['Cache-Control'] = 'no-cache'
+    return response
 
 
 def _sim(name):
@@ -86,8 +112,8 @@ def teacher_dashboard(request):
             Assignment.objects.create(teacher=request.user, title=title, simulation=simulation, instructions=instructions, due_date=due_date)
             return redirect('teacher_dashboard')
     assignments = Assignment.objects.filter(teacher=request.user)
-    recent = Submission.objects.select_related('student', 'assignment')[:25]
-    return render(request, 'main/teacher_dashboard.html', {'assignments': assignments, 'recent': recent, 'simulations': SIMULATIONS})
+    recent = Submission.objects.filter(assignment__teacher=request.user).select_related('student', 'assignment')[:25]
+    return render(request, 'main/teacher_dashboard.html', {'assignments': assignments, 'recent': recent, 'simulations': simulation_library()})
 
 
 @login_required
@@ -109,3 +135,18 @@ def submit_assignment(request, assignment_id):
         defaults={'data': data, 'score': data.get('score') if isinstance(data, dict) else None},
     )
     return JsonResponse({'ok': True, 'id': submission.id})
+
+
+@staff_member_required
+@require_POST
+def grade_submission(request, submission_id):
+    submission = get_object_or_404(Submission, pk=submission_id, assignment__teacher=request.user)
+    try:
+        score = float(request.POST.get('score', ''))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest('Enter a numeric score from 0 to 100.')
+    if not 0 <= score <= 100:
+        return HttpResponseBadRequest('Score must be between 0 and 100.')
+    submission.score = score
+    submission.save(update_fields=['score'])
+    return redirect('teacher_dashboard')
